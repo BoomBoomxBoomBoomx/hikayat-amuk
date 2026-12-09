@@ -69,6 +69,33 @@
     targets() { return this.plist.filter((p) => this.active(p)); }
     gy(x, z) { return this.world.height(x, z); }
 
+    /* ---------------- Pak Saudagar: leave without buying and he packs up, then opens shop somewhere else ---------------- */
+    merchantLeave(id, p) {
+      const o = this.inter.get(id);
+      if (!o || o.used || o.gone) return;
+      o.gone = 1; o.back = this.t + D.MERCHANT_AWAY;
+      this.interUpdate(o);
+      this.emit({ e: 'say', x: r2(o.x), y: r2(o.y), z: r2(o.z), msg: 'Adios, kawan!' });
+      this.fx('nova', { x: r2(o.x), y: r2(o.y), z: r2(o.z), r: 3, c: '#e8c070' });
+      this.toast('"Adios, kawan! Jumpa lagi... di tempat lain." — Pak Saudagar', '#ffd27a', p.pid);
+    }
+    merchantReturn(o) {
+      const W = this.world, R = this.rng;
+      const others = [...this.inter.values()].filter((q) => q !== o && !(q.k === 'pot' && q.used));
+      for (let i = 0; i < 400; i++) {
+        const x = (R() * 2 - 1) * (W.half - 26), z = (R() * 2 - 1) * (W.half - 26);
+        if (!W.freeSpot(x, z, 2.2) || W.riverDist(x, z) < 8) continue;
+        if (this.plist.some((p) => Math.hypot(p.x - x, p.z - z) < 40)) continue; // somewhere you have to go looking
+        if (others.some((q) => Math.hypot(q.x - x, q.z - z) < 10)) continue;
+        o.x = x; o.z = z; o.y = W.height(x, z); o.yaw = R() * TAU;
+        break;
+      }
+      o.gone = 0; o.back = 0;
+      this.interUpdate(o);
+      this.fx('nova', { x: r2(o.x), y: r2(o.y), z: r2(o.z), r: 3, c: '#e8c070' });
+      this.toast('Pak Saudagar membuka kedai di tempat lain! · The merchant moved — check the map', '#ffd27a');
+    }
+
     /* ---------------- world objects ---------------- */
     genInteractables() {
       const W = this.world, R = this.rng, sp = W.spawn;
@@ -100,7 +127,7 @@
         this.inter.set(o.id, o);
       }
     }
-    interNet(o) { return { id: o.id, k: o.k, x: r2(o.x), y: r2(o.y), z: r2(o.z), yaw: r2(o.yaw), used: o.used, price: o.price, ch: r2(o.ch) }; }
+    interNet(o) { return { id: o.id, k: o.k, x: r2(o.x), y: r2(o.y), z: r2(o.z), yaw: r2(o.yaw), used: o.used, price: o.price, ch: r2(o.ch), gone: o.gone ? 1 : 0 }; }
     interUpdate(o) { this.emit({ e: 'it', o: this.interNet(o) }); }
 
     initData() {
@@ -389,6 +416,8 @@
         }
       } else if (c.kind !== 'merchant') {
         p.gold += 5;
+      } else if (c.merch) {
+        this.merchantLeave(c.merch, p); // walked away without buying: "Adios!"
       }
       p.choices.shift();
       // stacked cards (e.g. two level-ups at once): renew Kebal to at least 3s for the next card
@@ -479,7 +508,7 @@
     interact(p, id) {
       if (!this.active(p) || this.paused) return;
       const o = this.inter.get(id);
-      if (!o || o.used) return;
+      if (!o || o.used || o.gone) return;
       if (Math.hypot(o.x - p.x, o.z - p.z) > 5.5) return;
       switch (o.k) {
         case 'chest': {
@@ -1493,6 +1522,8 @@
             if (p) p.choices.push({ kind: 'shrine' });
             this.fx('nova', { x: r2(o.x), y: r2(o.y), z: r2(o.z), r: 4.5, c: '#80ffe0' });
           } else if (Math.abs(o.ch - (o.lastSent || 0)) > 0.04 || (before > 0 && o.ch === 0)) { o.lastSent = o.ch; this.interUpdate(o); }
+        } else if (o.k === 'merchant') {
+          if (o.gone && this.t >= o.back) this.merchantReturn(o);
         } else if (o.k === 'exit') {
           for (const p of act) {
             if (Math.hypot(p.x - o.x, p.z - o.z) < 2.6) { p.escaped = true; this.win(); return; }
@@ -1523,8 +1554,11 @@
       const rows = [
         ['Hantu ditumpaskan', 'Kills', sb.kills], ['Elit', 'Elites', sb.elites], ['Bos', 'Bosses', sb.bosses],
         ['Masa bertahan', 'Time survived', T * S.perSecond], ['Naik tahap', 'Levels', sb.level], ['Emas', 'Gold', sb.gold],
-        ['Kemenangan', 'Victory', won ? S.win : 0], ['Bonus pantas', 'Speed bonus', won ? Math.max(0, D.RUN_TIME - T) * S.fastWinPerSec : 0],
+        ['Bonus pantas', 'Speed bonus', won ? Math.max(0, D.RUN_TIME - T) * S.fastWinPerSec : 0],
       ];
+      // MENANG: the whole score x1.5. TUMBANG: no bonus at all.
+      const earned = rows.reduce((a, r) => a + r[2], 0);
+      rows.push(['Kemenangan \u00d7' + S.winMult, 'Victory \u00d7' + S.winMult, won ? Math.round(earned * (S.winMult - 1)) : 0]);
       const total = rows.reduce((a, r) => a + r[2], 0);
       this.endInfo = {
         won, time: T, level: this.level, kills: this.kills, boss: !!this.bossKilledAt, score: { total, rows },

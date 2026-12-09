@@ -12,9 +12,10 @@
   D.MAX_TOMES = 4;
   D.MAX_PLAYERS = 2;
   D.KEBAL = 5;        // co-op: immunity when a card screen opens
-  D.KEBAL_STACK = 3;  // ...renewed to at least this when another card is queued right after
+  D.KEBAL_STACK = 3;
+  D.MERCHANT_AWAY = 8; // seconds Pak Saudagar is gone after you leave without buying, before he sets up shop elsewhere  // ...renewed to at least this when another card is queued right after
   // Skor (score)
-  D.SCORE = { perSecond: 5, perLevel: 100, perGold: 2, eliteMult: 5, win: 5000, fastWinPerSec: 15 };              // co-op: seconds of immunity while a player picks an upgrade/item
+  D.SCORE = { perSecond: 5, perLevel: 100, perGold: 2, eliteMult: 5, winMult: 1.5, fastWinPerSec: 15 }; // win: whole score x1.5; tumbang (lost): no bonus
 
   D.RARITIES = [
     { key: 'common', name: 'Biasa', en: 'Common', color: '#e8e8e8', mult: 1.0 },

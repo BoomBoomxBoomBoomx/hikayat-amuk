@@ -614,3 +614,5 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
 #loot .lbuff b { font-size: 13px; }
 #loot .lbuff span { font-size: 11px; }
 #loot .ld, #loot .lc { font-size: 10px; }
+
+.erows .miss { opacity: .55; text-decoration: line-through; text-decoration-thickness: 1px; }

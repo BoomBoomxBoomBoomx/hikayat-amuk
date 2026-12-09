@@ -71,7 +71,7 @@ Pages opened inside the Claude app can't reach your LAN. Use a normal browser ta
 - **Peti Harta** (chests) cost gold, and each one costs more than the last. They give items. Some chests are free.
 - **Labu sayong** pots break when you walk into them and drop gold, sometimes a power-up.
 - **Batu Keramat:** stand inside the ring to charge it, then pick a blessing.
-- **Pak Saudagar** sells items. **Patung Gergasi** gives a free rare-or-better upgrade.
+- **Pak Saudagar** sells items. Leave without buying and he says "Adios, kawan!", vanishes, and opens shop somewhere else on the map 8 seconds later (check the minimap). Buy something and he packs up for good. **Patung Gergasi** gives a free rare-or-better upgrade.
 - **Gelanggang Silat** spawns elite champions. Beat them all to earn a free chest.
 - **Minibosses** arrive at 3:00 (*Hantu Raya*) and 6:30 (*Harimau Jadian Agung*).
 - **Gerbang Kelembai** is the red boss gate. Press `F` there to summon **Sang Kelembai**. Watch for red warning circles: stomps and falling rocks land there. Her grey curse orbs turn you to stone for a moment. When she dies, step into the **Pintu Kayangan** to win.
@@ -90,7 +90,8 @@ Your score shows under the timer. In co-op it's a shared team score.
 | Every second survived | 5 |
 | Each level gained | 100 |
 | Each gold coin | 2 |
-| Victory | 5,000, plus a speed bonus of 15 per second left before 10:00 |
+| Speed bonus (win only) | 15 per second left before 10:00 |
+| **Menang** (win) | your whole score **×1.5**. **Tumbang** (lose) gets no bonus. |
 
 The end screen breaks the score down, counts it up, shows each player's share, and keeps your best score (solo and co-op are tracked separately).
 

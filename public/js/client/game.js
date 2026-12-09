@@ -159,6 +159,10 @@
             break;
           }
           case 'toast': UI.toast(e.msg, e.c); break;
+          case 'say': // a speech line floating over someone (Pak Saudagar's "Adios!")
+            this.dn.push({ x: e.x, y: e.y + 3.2, z: e.z, v: e.msg, c: 0, t: 0, col: '#ffd27a', life: 2.4 });
+            if (Math.abs(e.x - me.x) < 40 && Math.abs(e.z - me.z) < 40) A.play('coin', 0.6);
+            break;
           case 'kebal': { // another card was queued: immunity renewed to 3s
             const kb = $('#kebal');
             kb.classList.remove('renew'); void kb.offsetWidth; kb.classList.add('renew');
@@ -259,7 +263,8 @@
       let best = 0;
       try { best = +localStorage.getItem(key) || 0; if (sc.total > best) localStorage.setItem(key, String(sc.total)); } catch (er) { /* storage unavailable */ }
       const record = sc.total > best && sc.total > 0;
-      const srows = sc.rows.filter((r) => r[2] > 0).map((r) => `<span>${UI.esc(r[0])} <i>${UI.esc(r[1])}</i></span><b>+${r[2].toLocaleString()}</b>`).join('');
+      let srows = sc.rows.filter((r) => r[2] > 0).map((r) => `<span>${UI.esc(r[0])} <i>${UI.esc(r[1])}</i></span><b>+${r[2].toLocaleString()}</b>`).join('');
+      if (!e.won) srows += `<span class="miss">Kemenangan \u00d7${D.SCORE.winMult} <i>Tumbang · no bonus</i></span><b class="miss">+0</b>`;
       const rows = e.players.map((p) => `<tr><td><b>${UI.esc(p.name)}</b><br><small>${UI.esc(D.CHARS[p.char].name)}</small></td><td>${(p.score || 0).toLocaleString()}</td><td>${p.kills}</td><td>${p.dmg.toLocaleString()}</td><td>${p.gold}</td>
         <td class="ew">${p.weapons.map(([id, l]) => `<span title="${UI.esc(D.WEAPONS[id].name)}">${UI.icon(D.WEAPONS[id].icon, D.WEAPONS[id].color, 24)}<i>${l}</i></span>`).join('')}</td></tr>`).join('');
       $('#endscr').innerHTML = `<div class="endbox ${e.won ? 'won' : 'lost'}">
@@ -305,7 +310,7 @@
       const m = this.me;
       let best = null, bd = 3.8;
       for (const o of this.inter.values()) {
-        if (o.used || o.k === 'pot' || o.k === 'shrine' || o.k === 'exit') continue;
+        if (o.used || o.gone || o.k === 'pot' || o.k === 'shrine' || o.k === 'exit') continue;
         const d = Math.hypot(o.x - m.x, o.z - m.z);
         if (d < bd + (o.k === 'portal' ? 2.5 : o.k === 'challenge' ? 1.5 : 0)) { bd = d; best = o; }
       }
@@ -571,7 +576,7 @@
           case 'chest': R.draw(o.used ? MD.inter.chest_open : MD.inter.chest, o.x, o.y, o.z, o.yaw, 1, null, 0, 0, !o.used && !o.price ? 1 : 0); break;
           case 'pot': R.draw(o.used ? MD.inter.pot_broken : MD.inter.pot, o.x, o.y, o.z, o.yaw, 1); break;
           case 'shrine': R.draw(MD.inter.shrine, o.x, o.y, o.z, o.yaw, 1, o.used ? { tint: [0.6, 0.6, 0.6] } : null); break;
-          case 'merchant': if (!o.used) R.draw(MD.inter.merchant, o.x, o.y, o.z, o.yaw, 1); break;
+          case 'merchant': if (!o.used && !o.gone) R.draw(MD.inter.merchant, o.x, o.y, o.z, o.yaw, 1); break;
           case 'statue': R.draw(MD.inter.statue, o.x, o.y, o.z, o.yaw, 1, o.used ? { tint: [0.7, 0.7, 0.7] } : null); break;
           case 'challenge': R.draw(MD.inter.challenge, o.x, o.y, o.z, o.yaw, 1, o.used ? { tint: [0.7, 0.7, 0.7] } : null); break;
           case 'portal': R.draw(MD.inter.portal, o.x, o.y, o.z, o.yaw, 1); break;
@@ -794,12 +799,13 @@
       for (let i = this.dn.length - 1; i >= 0; i--) {
         const d = this.dn[i];
         d.t += dt;
-        if (d.t > 0.8) { this.dn.splice(i, 1); continue; }
-        const p = R.project(d.x, d.y + d.t * 1.6, d.z);
+        const life = d.life || 0.8; // speech lines stay longer than damage numbers
+        if (d.t > life) { this.dn.splice(i, 1); continue; }
+        const p = R.project(d.x, d.y + d.t * (d.life ? 0.5 : 1.6), d.z);
         if (!p || p[3] > 70) continue;
         const pop = d.t < 0.1 ? 0.6 + d.t * 6 : 1.2 - Math.min(0.25, (d.t - 0.1) * 0.5);
         const sz = Math.round((d.c ? 24 + d.c * 4 : d.col ? 20 : 16) * pop * clamp(16 / p[3], 0.65, 1.5));
-        ctx.globalAlpha = d.t > 0.55 ? (0.8 - d.t) * 4 : 1;
+        ctx.globalAlpha = d.t > life - 0.25 ? (life - d.t) * 4 : 1;
         ctx.font = `900 ${sz}px "Arial Black", Impact, sans-serif`;
         ctx.textAlign = 'center';
         ctx.lineWidth = Math.max(3, sz / 5);
@@ -838,7 +844,7 @@
       // price labels on chests near me
       ctx.textAlign = 'center';
       for (const o of this.inter.values()) {
-        if (o.used || (o.k !== 'chest' && o.k !== 'merchant' && o.k !== 'statue' && o.k !== 'challenge' && o.k !== 'portal')) continue;
+        if (o.used || o.gone || (o.k !== 'chest' && o.k !== 'merchant' && o.k !== 'statue' && o.k !== 'challenge' && o.k !== 'portal')) continue;
         const d = Math.hypot(o.x - this.me.x, o.z - this.me.z);
         if (d > 16) continue;
         const p = R.project(o.x, o.y + (o.k === 'chest' ? 1.6 : o.k === 'portal' ? 7.4 : o.k === 'statue' ? 5 : 3), o.z);
@@ -907,7 +913,7 @@
       g.drawImage(this.mmBg, 0, 0, S, S);
       const t = this.time;
       const order = { chest: 0, shrine: 1, merchant: 2, statue: 2, challenge: 2, portal: 3, exit: 3 };
-      const list = [...this.inter.values()].filter((o) => (!o.used || o.k === 'exit') && order[o.k] !== undefined).sort((a, b) => order[a.k] - order[b.k]);
+      const list = [...this.inter.values()].filter((o) => (!o.used || o.k === 'exit') && !o.gone && order[o.k] !== undefined).sort((a, b) => order[a.k] - order[b.k]);
       for (const o of list) {
         const kind = o.k === 'chest' && !o.price ? 'freechest' : o.k;
         const big = o.k === 'portal' || o.k === 'exit';

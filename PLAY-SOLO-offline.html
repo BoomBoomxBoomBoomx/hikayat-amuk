@@ -627,6 +627,8 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
 #loot .lbuff span { font-size: 11px; }
 #loot .ld, #loot .lc { font-size: 10px; }
 
+.erows .miss { opacity: .55; text-decoration: line-through; text-decoration-thickness: 1px; }
+
 </style>
 </head>
 <body>
@@ -714,8 +716,8 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
       </div>
       <div><h3>Gelung permainan</h3>
         <p>Your weapons fire on their own — your job is to <b>move</b>. Grab blue XP crystals to level up and pick weapons (max 4) and <b>Kitab</b> tomes (max 4). Every upgrade card rolls a rarity: <span class="r1">Luar Biasa</span>, <span class="r2">Jarang</span>, <span class="r3">Epik</span>, <span class="r4">Lagenda</span> cards give bigger boosts.</p>
-        <p>Spend gold on <b>Peti Harta</b> chests for items, stand inside a <b>Batu Keramat</b> ring to charge a blessing, haggle with <b>Pak Saudagar</b>, pray at the <b>Patung Gergasi</b>, and smash <b>labu sayong</b> pots for gold.</p>
-        <p>Earn <b>Skor</b> (score) for every hantu, elite and boss, every second you survive, levels and gold. Winning adds a victory bonus plus a speed bonus for every second left before 10:00.</p>
+        <p>Spend gold on <b>Peti Harta</b> chests for items, stand inside a <b>Batu Keramat</b> ring to charge a blessing, haggle with <b>Pak Saudagar</b> (walk away without buying and he says "Adios!" and opens shop somewhere else on the map; buy something and he's gone for good), pray at the <b>Patung Gergasi</b>, and smash <b>labu sayong</b> pots for gold.</p>
+        <p>Earn <b>Skor</b> (score) for every hantu, elite and boss, every second you survive, levels and gold. <b>Menang</b> (win) and your whole score is multiplied by <b>1.5</b>, plus a speed bonus for every second left before 10:00. <b>Tumbang</b> (fall) and you get no bonus.</p>
         <p>Find the red <b>Gerbang Kelembai</b> and summon the giantess <b>Sang Kelembai</b>. Beat her and step through the <b>Pintu Kayangan</b> to win. At 10:00 the <b>Gerhana</b> eclipse begins and ghosts flood the map — don't wait too long!</p>
       </div>
       <div><h3>Main Online / LAN (2 pemain)</h3>
@@ -830,9 +832,10 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
   D.MAX_TOMES = 4;
   D.MAX_PLAYERS = 2;
   D.KEBAL = 5;        // co-op: immunity when a card screen opens
-  D.KEBAL_STACK = 3;  // ...renewed to at least this when another card is queued right after
+  D.KEBAL_STACK = 3;
+  D.MERCHANT_AWAY = 8; // seconds Pak Saudagar is gone after you leave without buying, before he sets up shop elsewhere  // ...renewed to at least this when another card is queued right after
   // Skor (score)
-  D.SCORE = { perSecond: 5, perLevel: 100, perGold: 2, eliteMult: 5, win: 5000, fastWinPerSec: 15 };              // co-op: seconds of immunity while a player picks an upgrade/item
+  D.SCORE = { perSecond: 5, perLevel: 100, perGold: 2, eliteMult: 5, winMult: 1.5, fastWinPerSec: 15 }; // win: whole score x1.5; tumbang (lost): no bonus
 
   D.RARITIES = [
     { key: 'common', name: 'Biasa', en: 'Common', color: '#e8e8e8', mult: 1.0 },
@@ -1500,6 +1503,33 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
     targets() { return this.plist.filter((p) => this.active(p)); }
     gy(x, z) { return this.world.height(x, z); }
 
+    /* ---------------- Pak Saudagar: leave without buying and he packs up, then opens shop somewhere else ---------------- */
+    merchantLeave(id, p) {
+      const o = this.inter.get(id);
+      if (!o || o.used || o.gone) return;
+      o.gone = 1; o.back = this.t + D.MERCHANT_AWAY;
+      this.interUpdate(o);
+      this.emit({ e: 'say', x: r2(o.x), y: r2(o.y), z: r2(o.z), msg: 'Adios, kawan!' });
+      this.fx('nova', { x: r2(o.x), y: r2(o.y), z: r2(o.z), r: 3, c: '#e8c070' });
+      this.toast('"Adios, kawan! Jumpa lagi... di tempat lain." — Pak Saudagar', '#ffd27a', p.pid);
+    }
+    merchantReturn(o) {
+      const W = this.world, R = this.rng;
+      const others = [...this.inter.values()].filter((q) => q !== o && !(q.k === 'pot' && q.used));
+      for (let i = 0; i < 400; i++) {
+        const x = (R() * 2 - 1) * (W.half - 26), z = (R() * 2 - 1) * (W.half - 26);
+        if (!W.freeSpot(x, z, 2.2) || W.riverDist(x, z) < 8) continue;
+        if (this.plist.some((p) => Math.hypot(p.x - x, p.z - z) < 40)) continue; // somewhere you have to go looking
+        if (others.some((q) => Math.hypot(q.x - x, q.z - z) < 10)) continue;
+        o.x = x; o.z = z; o.y = W.height(x, z); o.yaw = R() * TAU;
+        break;
+      }
+      o.gone = 0; o.back = 0;
+      this.interUpdate(o);
+      this.fx('nova', { x: r2(o.x), y: r2(o.y), z: r2(o.z), r: 3, c: '#e8c070' });
+      this.toast('Pak Saudagar membuka kedai di tempat lain! · The merchant moved — check the map', '#ffd27a');
+    }
+
     /* ---------------- world objects ---------------- */
     genInteractables() {
       const W = this.world, R = this.rng, sp = W.spawn;
@@ -1531,7 +1561,7 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
         this.inter.set(o.id, o);
       }
     }
-    interNet(o) { return { id: o.id, k: o.k, x: r2(o.x), y: r2(o.y), z: r2(o.z), yaw: r2(o.yaw), used: o.used, price: o.price, ch: r2(o.ch) }; }
+    interNet(o) { return { id: o.id, k: o.k, x: r2(o.x), y: r2(o.y), z: r2(o.z), yaw: r2(o.yaw), used: o.used, price: o.price, ch: r2(o.ch), gone: o.gone ? 1 : 0 }; }
     interUpdate(o) { this.emit({ e: 'it', o: this.interNet(o) }); }
 
     initData() {
@@ -1820,6 +1850,8 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
         }
       } else if (c.kind !== 'merchant') {
         p.gold += 5;
+      } else if (c.merch) {
+        this.merchantLeave(c.merch, p); // walked away without buying: "Adios!"
       }
       p.choices.shift();
       // stacked cards (e.g. two level-ups at once): renew Kebal to at least 3s for the next card
@@ -1910,7 +1942,7 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
     interact(p, id) {
       if (!this.active(p) || this.paused) return;
       const o = this.inter.get(id);
-      if (!o || o.used) return;
+      if (!o || o.used || o.gone) return;
       if (Math.hypot(o.x - p.x, o.z - p.z) > 5.5) return;
       switch (o.k) {
         case 'chest': {
@@ -2924,6 +2956,8 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
             if (p) p.choices.push({ kind: 'shrine' });
             this.fx('nova', { x: r2(o.x), y: r2(o.y), z: r2(o.z), r: 4.5, c: '#80ffe0' });
           } else if (Math.abs(o.ch - (o.lastSent || 0)) > 0.04 || (before > 0 && o.ch === 0)) { o.lastSent = o.ch; this.interUpdate(o); }
+        } else if (o.k === 'merchant') {
+          if (o.gone && this.t >= o.back) this.merchantReturn(o);
         } else if (o.k === 'exit') {
           for (const p of act) {
             if (Math.hypot(p.x - o.x, p.z - o.z) < 2.6) { p.escaped = true; this.win(); return; }
@@ -2954,8 +2988,11 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
       const rows = [
         ['Hantu ditumpaskan', 'Kills', sb.kills], ['Elit', 'Elites', sb.elites], ['Bos', 'Bosses', sb.bosses],
         ['Masa bertahan', 'Time survived', T * S.perSecond], ['Naik tahap', 'Levels', sb.level], ['Emas', 'Gold', sb.gold],
-        ['Kemenangan', 'Victory', won ? S.win : 0], ['Bonus pantas', 'Speed bonus', won ? Math.max(0, D.RUN_TIME - T) * S.fastWinPerSec : 0],
+        ['Bonus pantas', 'Speed bonus', won ? Math.max(0, D.RUN_TIME - T) * S.fastWinPerSec : 0],
       ];
+      // MENANG: the whole score x1.5. TUMBANG: no bonus at all.
+      const earned = rows.reduce((a, r) => a + r[2], 0);
+      rows.push(['Kemenangan \u00d7' + S.winMult, 'Victory \u00d7' + S.winMult, won ? Math.round(earned * (S.winMult - 1)) : 0]);
       const total = rows.reduce((a, r) => a + r[2], 0);
       this.endInfo = {
         won, time: T, level: this.level, kills: this.kills, boss: !!this.bossKilledAt, score: { total, rows },
@@ -5062,6 +5099,10 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
             break;
           }
           case 'toast': UI.toast(e.msg, e.c); break;
+          case 'say': // a speech line floating over someone (Pak Saudagar's "Adios!")
+            this.dn.push({ x: e.x, y: e.y + 3.2, z: e.z, v: e.msg, c: 0, t: 0, col: '#ffd27a', life: 2.4 });
+            if (Math.abs(e.x - me.x) < 40 && Math.abs(e.z - me.z) < 40) A.play('coin', 0.6);
+            break;
           case 'kebal': { // another card was queued: immunity renewed to 3s
             const kb = $('#kebal');
             kb.classList.remove('renew'); void kb.offsetWidth; kb.classList.add('renew');
@@ -5162,7 +5203,8 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
       let best = 0;
       try { best = +localStorage.getItem(key) || 0; if (sc.total > best) localStorage.setItem(key, String(sc.total)); } catch (er) { /* storage unavailable */ }
       const record = sc.total > best && sc.total > 0;
-      const srows = sc.rows.filter((r) => r[2] > 0).map((r) => `<span>${UI.esc(r[0])} <i>${UI.esc(r[1])}</i></span><b>+${r[2].toLocaleString()}</b>`).join('');
+      let srows = sc.rows.filter((r) => r[2] > 0).map((r) => `<span>${UI.esc(r[0])} <i>${UI.esc(r[1])}</i></span><b>+${r[2].toLocaleString()}</b>`).join('');
+      if (!e.won) srows += `<span class="miss">Kemenangan \u00d7${D.SCORE.winMult} <i>Tumbang · no bonus</i></span><b class="miss">+0</b>`;
       const rows = e.players.map((p) => `<tr><td><b>${UI.esc(p.name)}</b><br><small>${UI.esc(D.CHARS[p.char].name)}</small></td><td>${(p.score || 0).toLocaleString()}</td><td>${p.kills}</td><td>${p.dmg.toLocaleString()}</td><td>${p.gold}</td>
         <td class="ew">${p.weapons.map(([id, l]) => `<span title="${UI.esc(D.WEAPONS[id].name)}">${UI.icon(D.WEAPONS[id].icon, D.WEAPONS[id].color, 24)}<i>${l}</i></span>`).join('')}</td></tr>`).join('');
       $('#endscr').innerHTML = `<div class="endbox ${e.won ? 'won' : 'lost'}">
@@ -5208,7 +5250,7 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
       const m = this.me;
       let best = null, bd = 3.8;
       for (const o of this.inter.values()) {
-        if (o.used || o.k === 'pot' || o.k === 'shrine' || o.k === 'exit') continue;
+        if (o.used || o.gone || o.k === 'pot' || o.k === 'shrine' || o.k === 'exit') continue;
         const d = Math.hypot(o.x - m.x, o.z - m.z);
         if (d < bd + (o.k === 'portal' ? 2.5 : o.k === 'challenge' ? 1.5 : 0)) { bd = d; best = o; }
       }
@@ -5474,7 +5516,7 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
           case 'chest': R.draw(o.used ? MD.inter.chest_open : MD.inter.chest, o.x, o.y, o.z, o.yaw, 1, null, 0, 0, !o.used && !o.price ? 1 : 0); break;
           case 'pot': R.draw(o.used ? MD.inter.pot_broken : MD.inter.pot, o.x, o.y, o.z, o.yaw, 1); break;
           case 'shrine': R.draw(MD.inter.shrine, o.x, o.y, o.z, o.yaw, 1, o.used ? { tint: [0.6, 0.6, 0.6] } : null); break;
-          case 'merchant': if (!o.used) R.draw(MD.inter.merchant, o.x, o.y, o.z, o.yaw, 1); break;
+          case 'merchant': if (!o.used && !o.gone) R.draw(MD.inter.merchant, o.x, o.y, o.z, o.yaw, 1); break;
           case 'statue': R.draw(MD.inter.statue, o.x, o.y, o.z, o.yaw, 1, o.used ? { tint: [0.7, 0.7, 0.7] } : null); break;
           case 'challenge': R.draw(MD.inter.challenge, o.x, o.y, o.z, o.yaw, 1, o.used ? { tint: [0.7, 0.7, 0.7] } : null); break;
           case 'portal': R.draw(MD.inter.portal, o.x, o.y, o.z, o.yaw, 1); break;
@@ -5697,12 +5739,13 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
       for (let i = this.dn.length - 1; i >= 0; i--) {
         const d = this.dn[i];
         d.t += dt;
-        if (d.t > 0.8) { this.dn.splice(i, 1); continue; }
-        const p = R.project(d.x, d.y + d.t * 1.6, d.z);
+        const life = d.life || 0.8; // speech lines stay longer than damage numbers
+        if (d.t > life) { this.dn.splice(i, 1); continue; }
+        const p = R.project(d.x, d.y + d.t * (d.life ? 0.5 : 1.6), d.z);
         if (!p || p[3] > 70) continue;
         const pop = d.t < 0.1 ? 0.6 + d.t * 6 : 1.2 - Math.min(0.25, (d.t - 0.1) * 0.5);
         const sz = Math.round((d.c ? 24 + d.c * 4 : d.col ? 20 : 16) * pop * clamp(16 / p[3], 0.65, 1.5));
-        ctx.globalAlpha = d.t > 0.55 ? (0.8 - d.t) * 4 : 1;
+        ctx.globalAlpha = d.t > life - 0.25 ? (life - d.t) * 4 : 1;
         ctx.font = `900 ${sz}px "Arial Black", Impact, sans-serif`;
         ctx.textAlign = 'center';
         ctx.lineWidth = Math.max(3, sz / 5);
@@ -5741,7 +5784,7 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
       // price labels on chests near me
       ctx.textAlign = 'center';
       for (const o of this.inter.values()) {
-        if (o.used || (o.k !== 'chest' && o.k !== 'merchant' && o.k !== 'statue' && o.k !== 'challenge' && o.k !== 'portal')) continue;
+        if (o.used || o.gone || (o.k !== 'chest' && o.k !== 'merchant' && o.k !== 'statue' && o.k !== 'challenge' && o.k !== 'portal')) continue;
         const d = Math.hypot(o.x - this.me.x, o.z - this.me.z);
         if (d > 16) continue;
         const p = R.project(o.x, o.y + (o.k === 'chest' ? 1.6 : o.k === 'portal' ? 7.4 : o.k === 'statue' ? 5 : 3), o.z);
@@ -5810,7 +5853,7 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
       g.drawImage(this.mmBg, 0, 0, S, S);
       const t = this.time;
       const order = { chest: 0, shrine: 1, merchant: 2, statue: 2, challenge: 2, portal: 3, exit: 3 };
-      const list = [...this.inter.values()].filter((o) => (!o.used || o.k === 'exit') && order[o.k] !== undefined).sort((a, b) => order[a.k] - order[b.k]);
+      const list = [...this.inter.values()].filter((o) => (!o.used || o.k === 'exit') && !o.gone && order[o.k] !== undefined).sort((a, b) => order[a.k] - order[b.k]);
       for (const o of list) {
         const kind = o.k === 'chest' && !o.price ? 'freechest' : o.k;
         const big = o.k === 'portal' || o.k === 'exit';
