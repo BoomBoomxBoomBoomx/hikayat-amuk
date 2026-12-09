@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hikayat Amuk</title>
+<meta name="claude:search" content="Hikayat Amuk is a 3D low-poly survivor roguelike, a bonk-'em-up in the style of Megabonk and Vampire Survivors, themed on Malay legends. Pick Hang Tuah, Hang Jebat, Puteri Gunung Ledang, Badang, Sang Kancil or Mahsuri, auto-attack hordes of toyol, pocong and pontianak, level up with weapons and tomes, open chests, charge shrines and defeat the giantess Sang Kelembai. Dark fantasy night lit by moon and torchlight, in chunky PS1-style pixelated graphics; solo or 2-player online/LAN co-op with password lobbies and a Solo/Duo leaderboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Cinzel:wght@600;700;900&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 3 L27 9 L22 14 L27 19 L22 24 L27 29 L24 33 L21 29 L19 24 L24 19 L19 14 L24 9 Z' fill='%23ffc93c' stroke='%23160a0e' stroke-width='3'/%3E%3Crect x='15' y='33' width='18' height='4' fill='%23e8324a'/%3E%3Crect x='21' y='37' width='6' height='9' fill='%236a3a1a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="ov"></canvas>
+<div id="vig"></div>
+<div id="loading"><div>MEMUATKAN HIKAYAT…</div></div>
+<div id="nogl"><h2>WebGL2 diperlukan</h2><p></p><span>Try the latest Chrome, Edge or Firefox.</span></div>
+
+<!-- ============ TITLE ============ -->
+<section class="screen" id="title">
+  <div class="logo">
+    <div class="l1">HIKAYAT</div>
+    <div class="l2">AMUK!</div>
+    <div class="l3">Malam ini, hantu rimba bangkit · survive ten minutes of the cursed night</div>
+  </div>
+  <div class="menu panel">
+    <label class="namebox">Nama wira <input id="pname-in" maxlength="16" placeholder="Wira" autocomplete="off"></label>
+    <button class="btn big" id="b-solo">Main Solo</button>
+    <button class="btn big alt" id="b-lan">Main LAN <small>co-op · 2 pemain</small></button>
+    <div id="lanhint" class="hint"></div>
+    <div class="row"><button class="btn" id="b-how">Cara Main</button><button class="btn" id="b-set">Tetapan</button></div>
+  </div>
+  <aside class="panel lbpanel" id="lbpanel" aria-label="Leaderboard">
+    <h2>Papan Juara <small>Leaderboard · skor tertinggi</small></h2>
+    <div class="lbtabs" role="tablist"><button class="lbtab on" data-m="solo" role="tab" aria-selected="true">Solo</button><button class="lbtab" data-m="duo" role="tab" aria-selected="false">Duo</button></div>
+    <div id="lbsrv" class="lbsrv"></div>
+    <ol id="lblist" class="lblist"></ol>
+    <div id="lbme" class="lbme"></div>
+  </aside>
+  <div class="foot">WASD gerak · Space lompat · Shift gelongsor · E kuasa · F guna · Tab statistik · M legenda peta</div>
+</section>
+
+<!-- ============ LAN BROWSER ============ -->
+<section class="screen" id="lan">
+  <div class="panel wide">
+    <h2 id="lantitle">Main Bersama <small>Co-op · maksimum 2 pemain setiap lobi</small></h2>
+    <div id="lanstatus" class="status">…</div>
+    <div id="lanaddr">
+      <p class="note">Online: type your server's address, e.g. <code>hikayat-amuk.fly.dev</code> (see DEPLOY.md). LAN: run <b>START-HOST</b> on one computer and type the address it prints, e.g. <code>192.168.1.5:7777</code>. Opening the address in the browser works too.</p>
+      <div class="row"><input id="hostin" placeholder="hikayat-amuk.fly.dev  ·  192.168.1.5:7777" autocomplete="off"><button class="btn" id="b-connect">Sambung</button></div>
+    </div>
+    <h3>Lobi</h3>
+    <div id="roomlist"></div>
+    <div class="createrow">
+      <input id="roomname" maxlength="24" placeholder="Nama lobi (pilihan)" autocomplete="off" aria-label="Lobby name">
+      <span class="pwwrap"><input id="roompw" type="password" maxlength="32" placeholder="Kata laluan (pilihan)" autocomplete="new-password" aria-label="Lobby password (optional)"><button type="button" id="pw-eye" class="pweye" title="Show / hide password" aria-label="Show password"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg></button></span>
+      <button class="btn" id="b-create">Cipta Lobi</button><button class="btn ghost" id="b-refresh">Muat semula</button>
+    </div>
+    <p class="note small">Leave the password empty for an open lobby. With a password, only friends who know it can join.</p>
+    <button class="btn ghost" id="lan-back">Kembali</button>
+  </div>
+</section>
+
+<!-- ============ LOBBY / CHARACTER SELECT ============ -->
+<section class="screen" id="lobby">
+  <div class="lobbyside">
+    <div class="panel lobbypanel">
+      <h2 id="lobbytitle">Lobi</h2>
+      <div id="lobbysub" class="sub"></div>
+      <div id="slots-lobby"></div>
+      <div id="cards"></div>
+      <div id="detail"></div>
+      <div class="row end"><button class="btn ghost" id="leavebtn">Keluar</button><button class="btn big" id="startbtn">MULA!</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HOW TO PLAY ============ -->
+<section class="screen" id="howto">
+  <div class="panel wide scroll">
+    <h2>Cara Main <small>How to play</small></h2>
+    <div class="howgrid">
+      <div><h3>Kawalan</h3>
+        <ul class="keys">
+          <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move (camera-relative)</li>
+          <li><kbd>Mouse</kbd> Look around · <kbd>Wheel</kbd> zoom</li>
+          <li><kbd>Space</kbd> Jump · press again for extra jumps</li>
+          <li><kbd>Shift</kbd> / <kbd>C</kbd> Slide — faster downhill, jump out to keep speed</li>
+          <li><kbd>E</kbd> / <kbd>Right click</kbd> Hero skill</li>
+          <li><kbd>F</kbd> Open chests, talk, start challenges</li>
+          <li>Upgrade cards: the cursor appears — <kbd>Click</kbd> a card. Camera mode comes back as soon as you pick.</li>
+          <li><kbd>Tab</kbd> Stats &amp; items · <kbd>M</kbd> Map legend · <kbd>Esc</kbd> Menu</li>
+        </ul>
+      </div>
+      <div><h3>Gelung permainan</h3>
+        <p>Your weapons fire on their own — your job is to <b>move</b>. Grab blue XP crystals to level up and pick weapons (max 4) and <b>Kitab</b> tomes (max 4). Every upgrade card rolls a rarity: <span class="r1">Luar Biasa</span>, <span class="r2">Jarang</span>, <span class="r3">Epik</span>, <span class="r4">Lagenda</span> cards give bigger boosts.</p>
+        <p>Spend gold on <b>Peti Harta</b> chests for items, stand inside a <b>Batu Keramat</b> ring to charge a blessing, haggle with <b>Pak Saudagar</b>, pray at the <b>Patung Gergasi</b>, and smash <b>labu sayong</b> pots for gold.</p>
+        <p>Earn <b>Skor</b> (score) for every hantu, elite and boss, every second you survive, levels and gold. Winning adds a victory bonus plus a speed bonus for every second left before 10:00.</p>
+        <p>Find the red <b>Gerbang Kelembai</b> and summon the giantess <b>Sang Kelembai</b>. Beat her and step through the <b>Pintu Kayangan</b> to win. At 10:00 the <b>Gerhana</b> eclipse begins and ghosts flood the map — don't wait too long!</p>
+      </div>
+      <div><h3>Main Online / LAN (2 pemain)</h3>
+        <ol>
+          <li><b>Online:</b> open your game server's link (e.g. <code>hikayat-amuk.fly.dev</code>, hosted in Singapore — see DEPLOY.md).</li>
+          <li><b>LAN:</b> run <b>START-HOST</b> on one computer (needs Node.js 18+) and open the address it prints on both computers.</li>
+          <li>One player presses <b>Cipta Lobi</b> — add a <b>kata laluan</b> (password) to keep it private, or leave it empty for an open lobby. The friend presses <b>Sertai</b> and types the password. 2 players max.</li>
+          <li>Pick heroes, press <b>SEDIA</b>, host presses <b>MULA</b>.</li>
+        </ol>
+        <p>Co-op: XP is shared. The fight never pauses — when a card screen opens you are <b>Kebal</b> (immune) for 5 seconds, and every extra card stacked behind it renews Kebal to 3 seconds. The countdown shows at the top of the screen and above your head for your partner. If a friend falls, stand next to them to revive.</p>
+        <p><b>Papan Juara:</b> on the game server, every Solo and Duo run that lasts 30 s or more is scored on the leaderboard on the title screen.</p>
+      </div>
+    </div>
+    <button class="btn" id="how-back">Kembali</button>
+  </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section class="screen" id="settings">
+  <div class="panel">
+    <h2>Tetapan</h2>
+    <div class="sets">
+      <label>Pixel size <select id="s-pixel"><option value="1">1 (sharp)</option><option value="2">2</option><option value="3">3 (classic)</option><option value="4">4 (crunchy)</option></select></label>
+      <label class="chk"><input type="checkbox" id="s-wobble"> PS1 vertex wobble</label>
+      <label class="chk"><input type="checkbox" id="s-dither"> Colour dithering</label>
+      <label>Mouse sensitivity <input type="range" id="s-sens" min="0.3" max="2.5" step="0.1"></label>
+      <label class="chk"><input type="checkbox" id="s-inv"> Invert mouse Y</label>
+      <label>Master volume <input type="range" id="s-master" min="0" max="1" step="0.05"></label>
+      <label>Music <input type="range" id="s-music" min="0" max="1" step="0.05"></label>
+      <label>Sound effects <input type="range" id="s-sfx" min="0" max="1" step="0.05"></label>
+    </div>
+    <button class="btn" id="set-back">Simpan &amp; kembali</button>
+  </div>
+</section>
+
+<!-- ============ HUD ============ -->
+<div id="hud">
+  <div id="xpbar"><div id="xpfill"></div><span id="lvl">LV 1</span></div>
+  <div id="topleft">
+    <div id="timer">10:00</div>
+    <div id="score"><span>SKOR</span><b id="scoreval">0</b></div>
+    <div class="stat"><svg viewBox="0 0 48 48" width="22" height="22"><circle cx="24" cy="24" r="18" fill="#ffcc22" stroke="#1a1020" stroke-width="4"/><circle cx="24" cy="24" r="10" fill="none" stroke="#a07010" stroke-width="3"/></svg><b id="gold">0</b></div>
+    <div class="stat"><svg viewBox="0 0 48 48" width="22" height="22"><path d="M24 4 C12 4 6 12 6 22 C6 30 12 32 14 34 L14 42 L34 42 L34 34 C36 32 42 30 42 22 C42 12 36 4 24 4 Z" fill="#f0ece0" stroke="#1a1020" stroke-width="4"/><circle cx="17" cy="22" r="5" fill="#1a1020"/><circle cx="31" cy="22" r="5" fill="#1a1020"/></svg><b id="kills">0</b></div>
+    <div id="partner">
+      <div class="pf-por"><div class="pf-dia"><img id="pf-img" alt=""></div><span class="pf-gem"></span></div>
+      <div class="pf-main">
+        <div class="pf-name"><b id="pf-name">Rakan</b><span id="pf-hero"></span></div>
+        <div class="pf-hp"><div class="pf-track"><div class="pf-ghost" id="pf-ghost"></div><div class="pf-fill" id="pf-fill"></div></div><span id="pf-hptxt">0/0</span></div>
+        <div class="pf-sk" title="Skill charge"><div id="pf-skfill"></div></div>
+        <div class="pf-lv"><b id="pf-lv">1</b><i><u id="pf-xp"></u></i><em id="pf-state"></em></div>
+      </div>
+    </div>
+  </div>
+  <div id="bossbar"><div id="bossname"></div><div class="bar"><div id="bossfill"></div></div></div>
+  <canvas id="minimap" width="168" height="168"></canvas>
+  <div id="ping" title="Ping"></div>
+  <div id="mmlegend"></div>
+  <div id="bottomleft">
+    <div id="buffs"></div>
+    <div id="hpbar"><div id="hpfill"></div><span id="hptext"></span></div>
+    <div id="items"></div>
+  </div>
+  <div id="skill"><div id="skcd"></div><span class="key">E</span><span id="sktime"></span><span id="skname"></span></div>
+  <div id="slots"></div>
+  <div id="prompt"></div>
+</div>
+<div id="toasts"></div>
+<div id="banner"></div>
+<div id="loot"></div>
+<div id="choice"></div>
+<div id="kebal"><div class="kt"><svg viewBox="0 0 48 48" width="30" height="30" aria-hidden="true"><path d="M24 3 L42 10 L40 28 Q36 40 24 45 Q12 40 8 28 L6 10 Z" fill="#5fd6c4" stroke="#0b0a0f" stroke-width="4"/><path d="M24 10 L34 14 L33 27 Q30 35 24 38 Z" fill="#ffffff70"/></svg><span id="kebaltxt">KEBAL 5.0s</span></div><div class="kbar"><div id="kebalfill"></div></div><div id="kebalsub">The fight goes on — you can't be hurt while you choose.</div></div>
+<div id="downed"><div class="dt">TUMBANG!</div><div>Your partner can revive you by standing next to you. If they fall too, the run ends.</div><div class="bar"><div id="revfill"></div></div></div>
+<div id="revtip"><b>RAKAN TUMBANG!</b><span id="revtiptxt"></span><div class="bar"><div id="revtipfill"></div></div></div>
+<div id="waitpartner">Menunggu rakan memilih… <small>waiting for your partner to choose</small></div>
+<div id="statspanel" class="panel"></div>
+<div id="pause"><div class="panel">
+  <h2>Rehat</h2>
+  <p id="pausenote" class="note"></p>
+  <button class="btn big" id="p-resume">Sambung · Resume</button>
+  <button class="btn" id="p-settings">Tetapan</button>
+  <button class="btn ghost" id="p-quit">Keluar ke menu</button>
+</div></div>
+<div id="pwdlg" role="dialog" aria-modal="true" aria-labelledby="pwtitle"><div class="panel">
+  <h2 id="pwtitle">Lobi Berkunci <small id="pwname"></small></h2>
+  <p class="note">This lobby has a password. Ask the host for it.</p>
+  <input id="pwin" type="password" maxlength="32" placeholder="Kata laluan" autocomplete="off" aria-label="Lobby password">
+  <div id="pwerr" class="pwerr" role="alert"></div>
+  <div class="row"><button class="btn ghost" id="pw-cancel">Batal</button><button class="btn big" id="pw-ok">Sertai</button></div>
+</div></div>
+<div id="reconn" role="alertdialog" aria-labelledby="reconnh"><div class="panel">
+  <h2 id="reconnh">Menyambung semula… <small>Connection lost — getting you back into the game</small></h2>
+  <p class="note">Your hero waits safely in the run. In co-op your partner keeps playing; solo runs are paused.</p>
+  <div class="bar"><div id="reconnfill"></div></div>
+  <div id="reconntxt" class="note"></div>
+  <button class="btn ghost" id="reconn-quit">Keluar ke menu · Quit</button>
+</div></div>
+<div id="clickplay"><div>KLIK UNTUK MAIN<small>Click to capture the mouse</small></div></div>
+<div id="endscr"></div>
+
+<script src="js/shared/data.js"></script>
+<script src="js/shared/world.js"></script>
+<script src="js/shared/sim.js"></script>
+<script src="js/shared/room.js"></script>
+<script src="js/client/gl.js"></script>
+<script src="js/client/models.js"></script>
+<script src="js/client/audio.js"></script>
+<script src="js/client/ui.js"></script>
+<script src="js/client/net.js"></script>
+<script src="js/client/game.js"></script>
+<script src="js/client/main.js"></script>
+</body>
+</html>

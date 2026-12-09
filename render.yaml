@@ -1,0 +1,24 @@
+# Render Blueprint — FREE web service in Singapore.
+# Leaderboard: the free plan wipes the disk on every restart, so scores are kept in a free
+# Upstash Redis database instead (Render asks for the two UPSTASH_* values when you create it).
+services:
+  - type: web
+    name: hikayat-amuk
+    runtime: node
+    region: singapore
+    plan: free
+    buildCommand: node --version
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: REGION_LABEL
+        value: Singapura
+      # the free server has a small CPU share: cap simultaneous games so nobody lags
+      - key: MAX_GAMES
+        value: "4"
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false

@@ -1,0 +1,38 @@
+# Fly.io config — Singapore region (low ping for Malaysia & Singapore).
+# 1) Change "app" to a unique name (it becomes https://<app>.fly.dev).
+# 2) See DEPLOY.md for the 4 commands.
+app = "hikayat-amuk-boomboom"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  DATA_DIR = "/data"
+  REGION_LABEL = "Singapura"
+  # the smallest machine has a small CPU share: cap simultaneous games so nobody lags
+  MAX_GAMES = "3"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Lobbies live in this one machine's memory, so run exactly ONE machine.
+  # Kept always on: a machine that sleeps starts with almost no spare CPU after waking, which made
+  # games stutter and drop. Always on costs about $2.19/month, inside Fly's free $5 of monthly usage.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 600
+    hard_limit = 800
+
+# keeps the leaderboard between restarts and deploys
+[[mounts]]
+  source = "hikayat_data"
+  destination = "/data"
+
+# cheapest machine: 4 late-game rooms measured at ~130 MB, so 256 MB is enough
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
