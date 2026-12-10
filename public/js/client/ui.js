@@ -131,10 +131,11 @@
     },
 
     /* ---------- choice modal ---------- */
-    showChoice(ch, onPick) {
+    showChoice(ch, onPick, gold) {
       const m = $('#choice');
       m.classList.add('on');
-      m.innerHTML = `<div class="chead"><div class="ctitle">${esc(ch.title)}</div><div class="csub">${esc(ch.sub || '')}</div></div>
+      const shop = ch.opts.some((o) => o.cost);
+      m.innerHTML = `<div class="chead"><div class="ctitle">${esc(ch.title)}</div><div class="csub">${esc(ch.sub || '')}</div>${shop ? `<div class="cgold">${icon('coin', '#ffd24a', 18)} Emas anda · Your gold: <b id="cgoldv">0</b></div>` : ''}</div>
         <div class="cards">${ch.opts.map((o, i) => {
           const R = D.RARITIES[o.r] || D.RARITIES[0];
           const isNew = o.lvl === 'NEW';
@@ -144,15 +145,29 @@
             <span class="cname">${esc(o.name)}</span>
             <span class="clvl">${esc(o.lvl || '')}</span>
             <span class="clines">${o.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</span>
-            ${o.cost ? `<span class="ccost">${o.cost} emas</span>` : ''}
+            ${o.cost ? `<span class="ccost">${o.cost} emas</span><span class="cpoor">Emas tidak cukup · not enough gold</span>` : ''}
           </button>`;
         }).join('')}</div>
         <button class="skip" data-i="-1">${esc(ch.skip || 'Skip')}</button>
         <div class="chint">Klik kad untuk ambil · kamera kembali sebaik sahaja anda pilih</div>`;
-      m.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => onPick(+b.dataset.i)));
+      m.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => onPick(+b.dataset.i, b)));
+      if (shop) this.choiceGold(ch, gold);
       m.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('mouseenter', () => { if (HB.app) HB.app.audio.play('hover'); }));
     },
     hideChoice() { $('#choice').classList.remove('on'); $('#choice').innerHTML = ''; },
+    // shop cards: grey out what you can't afford (updated live while the menu is open)
+    choiceGold(ch, gold) {
+      const v = $('#cgoldv');
+      if (v) v.textContent = Math.floor(gold || 0);
+      $('#choice').querySelectorAll('.card[data-i]').forEach((b) => {
+        const o = ch.opts[+b.dataset.i];
+        b.classList.toggle('poor', !!(o && o.cost && o.cost > (gold || 0)));
+      });
+    },
+    nope(el) { // little shake on a card you can't take
+      if (!el) return;
+      el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope');
+    },
 
     /* ---------- HUD slots ---------- */
     slots(me) {

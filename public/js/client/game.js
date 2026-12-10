@@ -86,8 +86,11 @@
         if (me.choice && me.choice.cid !== this.choiceCid && me.choice.cid !== this.answeredCid) {
           this.choiceCid = me.choice.cid;
           this.app.openModal();
-          UI.showChoice(me.choice, (i) => this.choose(i));
+          this.choiceData = me.choice;
+          UI.showChoice(me.choice, (i, el) => this.choose(i, el), me.gold);
           this.app.audio.play(me.choice.kind === 'level' ? 'lvl' : 'chest');
+        } else if (me.choice && this.choiceCid > 0 && me.choice.cid === this.choiceCid && this.choiceData) {
+          UI.choiceGold(this.choiceData, me.gold); // gold can change while the shop is open
         } else if (!me.choice && this.choiceCid) {
           const wasOpen = this.choiceCid > 0;
           this.choiceCid = 0;
@@ -100,8 +103,16 @@
       if (s.ph === 'swarm' && this.envName !== 'eclipse') { this.envName = 'eclipse'; this.env = ENV.eclipse; this.app.audio.setMode('swarm'); $('#vig').classList.add('eclipse'); }
     }
 
-    choose(i) {
-      if (!this.choiceCid) return;
+    choose(i, el) {
+      if (!this.choiceCid || this.choiceCid < 0) return;
+      const ch = this.choiceData, o = ch && i >= 0 ? ch.opts[i] : null;
+      const gold = this.latest && this.latest.pl ? (this.latest.pl.find((p) => p.pid === this.pid) || {}).gold : null;
+      if (o && o.cost && gold != null && o.cost > gold) { // can't afford it: stay in the shop
+        UI.nope(el); UI.nope(document.querySelector('#choice .cgold'));
+        const v = document.querySelector('#cgoldv'); if (v) v.title = 'Perlu ' + (o.cost - Math.floor(gold)) + ' lagi';
+        this.app.audio.play('hurt', 0.5);
+        return;
+      }
       this.answeredCid = this.choiceCid;
       this.app.send({ t: 'act', a: { a: 'choose', cid: this.choiceCid, i } });
       this.app.audio.play('select');
@@ -159,6 +170,10 @@
             break;
           }
           case 'toast': UI.toast(e.msg, e.c); break;
+          case 'nogold': // the server refused a purchase (gold changed): reopen the shop instead of leaving you stuck
+            if (this.answeredCid === e.cid) { this.answeredCid = 0; this.choiceCid = 0; }
+            UI.toast('Emas tidak cukup! · Not enough gold', '#ff8080');
+            break;
           case 'say': // a speech line floating over someone (Pak Saudagar's "Adios!")
             this.dn.push({ x: e.x, y: e.y + 3.2, z: e.z, v: e.msg, c: 0, t: 0, col: '#ffd27a', life: 2.4 });
             if (Math.abs(e.x - me.x) < 40 && Math.abs(e.z - me.z) < 40) A.play('coin', 0.6);
@@ -1011,7 +1026,7 @@
       // interaction prompt
       const o = this.nearestInter();
       let pr = '';
-      if (o && !this.ended) {
+      if (o && !this.ended && !this.choiceCid) { // no prompt while a card screen is open
         if (o.k === 'chest') pr = o.price ? `Buka Peti Harta — ${me.chp} emas` : 'Buka Peti Harta — PERCUMA';
         else if (o.k === 'merchant') pr = 'Berniaga dengan Pak Saudagar';
         else if (o.k === 'statue') pr = 'Sembah Patung Gergasi (free upgrade)';

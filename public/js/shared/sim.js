@@ -394,7 +394,7 @@
       if (idx >= 0 && c.opts[idx]) {
         const o = c.opts[idx];
         if (o.type === 'item') {
-          if (p.gold < o.cost) { this.toast('Not enough gold!', '#ff8080', p.pid); return; }
+          if (p.gold < o.cost) { this.emitTo(p.pid, { e: 'nogold', cid }); return; } // client reopens the shop
           p.gold -= o.cost;
           p.items[o.id] = (p.items[o.id] || 0) + 1;
           this.emitTo(p.pid, { e: 'loot', id: o.id, r: o.r, n: p.items[o.id], src: 'buy' });

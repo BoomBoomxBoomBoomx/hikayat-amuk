@@ -628,6 +628,18 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
 #loot .ld, #loot .lc { font-size: 10px; }
 
 .erows .miss { opacity: .55; text-decoration: line-through; text-decoration-thickness: 1px; }
+/* shop: your gold, and items you can't afford */
+.cgold { margin-top: 6px; font: 700 14px var(--f); color: #e8dcc4; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; background: #0008; border: 1px solid var(--gold2); border-radius: 3px; }
+.cgold b { color: #ffd24a; font-size: 16px; }
+.card .cpoor { display: none; }
+.card.poor { cursor: not-allowed; border-color: #3a2a2a; }
+.card.poor > *:not(.ccost):not(.cpoor) { opacity: .4; filter: grayscale(1); }
+.card.poor .ccost { color: #ff6a6a; text-decoration: line-through; }
+.card.poor .cpoor { display: block; font: 700 11px var(--f); color: #ff8a8a; margin-top: 2px; }
+.card.poor:hover { transform: none; }
+.card.nope { animation: shake .38s; }
+.cgold.nope { animation: shake .38s, goldNo .9s; }
+@keyframes goldNo { 0%, 60% { border-color: #ff5a6a; box-shadow: 0 0 14px #ff5a6a88; color: #ffb0b0; } }
 
 </style>
 </head>
@@ -1828,7 +1840,7 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
       if (idx >= 0 && c.opts[idx]) {
         const o = c.opts[idx];
         if (o.type === 'item') {
-          if (p.gold < o.cost) { this.toast('Not enough gold!', '#ff8080', p.pid); return; }
+          if (p.gold < o.cost) { this.emitTo(p.pid, { e: 'nogold', cid }); return; } // client reopens the shop
           p.gold -= o.cost;
           p.items[o.id] = (p.items[o.id] || 0) + 1;
           this.emitTo(p.pid, { e: 'loot', id: o.id, r: o.r, n: p.items[o.id], src: 'buy' });
@@ -4730,10 +4742,11 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
     },
 
     /* ---------- choice modal ---------- */
-    showChoice(ch, onPick) {
+    showChoice(ch, onPick, gold) {
       const m = $('#choice');
       m.classList.add('on');
-      m.innerHTML = `<div class="chead"><div class="ctitle">${esc(ch.title)}</div><div class="csub">${esc(ch.sub || '')}</div></div>
+      const shop = ch.opts.some((o) => o.cost);
+      m.innerHTML = `<div class="chead"><div class="ctitle">${esc(ch.title)}</div><div class="csub">${esc(ch.sub || '')}</div>${shop ? `<div class="cgold">${icon('coin', '#ffd24a', 18)} Emas anda · Your gold: <b id="cgoldv">0</b></div>` : ''}</div>
         <div class="cards">${ch.opts.map((o, i) => {
           const R = D.RARITIES[o.r] || D.RARITIES[0];
           const isNew = o.lvl === 'NEW';
@@ -4743,15 +4756,29 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
             <span class="cname">${esc(o.name)}</span>
             <span class="clvl">${esc(o.lvl || '')}</span>
             <span class="clines">${o.lines.map((l) => `<span>${esc(l)}</span>`).join('')}</span>
-            ${o.cost ? `<span class="ccost">${o.cost} emas</span>` : ''}
+            ${o.cost ? `<span class="ccost">${o.cost} emas</span><span class="cpoor">Emas tidak cukup · not enough gold</span>` : ''}
           </button>`;
         }).join('')}</div>
         <button class="skip" data-i="-1">${esc(ch.skip || 'Skip')}</button>
         <div class="chint">Klik kad untuk ambil · kamera kembali sebaik sahaja anda pilih</div>`;
-      m.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => onPick(+b.dataset.i)));
+      m.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => onPick(+b.dataset.i, b)));
+      if (shop) this.choiceGold(ch, gold);
       m.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('mouseenter', () => { if (HB.app) HB.app.audio.play('hover'); }));
     },
     hideChoice() { $('#choice').classList.remove('on'); $('#choice').innerHTML = ''; },
+    // shop cards: grey out what you can't afford (updated live while the menu is open)
+    choiceGold(ch, gold) {
+      const v = $('#cgoldv');
+      if (v) v.textContent = Math.floor(gold || 0);
+      $('#choice').querySelectorAll('.card[data-i]').forEach((b) => {
+        const o = ch.opts[+b.dataset.i];
+        b.classList.toggle('poor', !!(o && o.cost && o.cost > (gold || 0)));
+      });
+    },
+    nope(el) { // little shake on a card you can't take
+      if (!el) return;
+      el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope');
+    },
 
     /* ---------- HUD slots ---------- */
     slots(me) {
@@ -5026,8 +5053,11 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
         if (me.choice && me.choice.cid !== this.choiceCid && me.choice.cid !== this.answeredCid) {
           this.choiceCid = me.choice.cid;
           this.app.openModal();
-          UI.showChoice(me.choice, (i) => this.choose(i));
+          this.choiceData = me.choice;
+          UI.showChoice(me.choice, (i, el) => this.choose(i, el), me.gold);
           this.app.audio.play(me.choice.kind === 'level' ? 'lvl' : 'chest');
+        } else if (me.choice && this.choiceCid > 0 && me.choice.cid === this.choiceCid && this.choiceData) {
+          UI.choiceGold(this.choiceData, me.gold); // gold can change while the shop is open
         } else if (!me.choice && this.choiceCid) {
           const wasOpen = this.choiceCid > 0;
           this.choiceCid = 0;
@@ -5040,8 +5070,16 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
       if (s.ph === 'swarm' && this.envName !== 'eclipse') { this.envName = 'eclipse'; this.env = ENV.eclipse; this.app.audio.setMode('swarm'); $('#vig').classList.add('eclipse'); }
     }
 
-    choose(i) {
-      if (!this.choiceCid) return;
+    choose(i, el) {
+      if (!this.choiceCid || this.choiceCid < 0) return;
+      const ch = this.choiceData, o = ch && i >= 0 ? ch.opts[i] : null;
+      const gold = this.latest && this.latest.pl ? (this.latest.pl.find((p) => p.pid === this.pid) || {}).gold : null;
+      if (o && o.cost && gold != null && o.cost > gold) { // can't afford it: stay in the shop
+        UI.nope(el); UI.nope(document.querySelector('#choice .cgold'));
+        const v = document.querySelector('#cgoldv'); if (v) v.title = 'Perlu ' + (o.cost - Math.floor(gold)) + ' lagi';
+        this.app.audio.play('hurt', 0.5);
+        return;
+      }
       this.answeredCid = this.choiceCid;
       this.app.send({ t: 'act', a: { a: 'choose', cid: this.choiceCid, i } });
       this.app.audio.play('select');
@@ -5099,6 +5137,10 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
             break;
           }
           case 'toast': UI.toast(e.msg, e.c); break;
+          case 'nogold': // the server refused a purchase (gold changed): reopen the shop instead of leaving you stuck
+            if (this.answeredCid === e.cid) { this.answeredCid = 0; this.choiceCid = 0; }
+            UI.toast('Emas tidak cukup! · Not enough gold', '#ff8080');
+            break;
           case 'say': // a speech line floating over someone (Pak Saudagar's "Adios!")
             this.dn.push({ x: e.x, y: e.y + 3.2, z: e.z, v: e.msg, c: 0, t: 0, col: '#ffd27a', life: 2.4 });
             if (Math.abs(e.x - me.x) < 40 && Math.abs(e.z - me.z) < 40) A.play('coin', 0.6);
@@ -5951,7 +5993,7 @@ kbd { background: #e8dcc4; font: 900 12px var(--f); border-radius: 3px; }
       // interaction prompt
       const o = this.nearestInter();
       let pr = '';
-      if (o && !this.ended) {
+      if (o && !this.ended && !this.choiceCid) { // no prompt while a card screen is open
         if (o.k === 'chest') pr = o.price ? `Buka Peti Harta — ${me.chp} emas` : 'Buka Peti Harta — PERCUMA';
         else if (o.k === 'merchant') pr = 'Berniaga dengan Pak Saudagar';
         else if (o.k === 'statue') pr = 'Sembah Patung Gergasi (free upgrade)';
